@@ -1,0 +1,175 @@
+#!/bin/bash
+# wow-gfn: WoW Forever on GeForce NOW from a Mac, with a Bluetooth controller.
+#   wow-gfn            start GeForce NOW (app or Chrome) and keep the Mac awake while it streams
+#   wow-gfn setup      one time: install into ~/Applications, make the "WoW Couch" app, settings
+#   wow-gfn doctor     controller, Wi-Fi band, power, GeForce NOW app: what is ready, what isn't
+#   wow-gfn test       open the controller test page (buttons, back buttons, layout)
+# Bash 3.2 (the one macOS ships). Nothing here talks to the network except opening GeForce NOW.
+set -u
+
+HOME_DIR="$HOME/Applications/wow-couch-gfn"
+CONF_DIR="$HOME/.config/wow-couch-gfn"
+CONF="$CONF_DIR/config"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+GFN_MODE=app        # app = GeForce NOW Mac app, chrome = play.geforcenow.com in Chrome
+GFN_GAME_ID=""      # optional: game-id from play.geforcenow.com (Chrome opens WoW directly)
+# shellcheck source=/dev/null
+[ -f "$CONF" ] && . "$CONF"
+
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '  \033[32mok\033[0m    %s\n' "$*"; }
+warn() { printf '  \033[33mcheck\033[0m %s\n' "$*"; WARNED=1; }
+notify() { osascript -e "display notification \"$1\" with title \"WoW Couch\"" >/dev/null 2>&1; }
+WARNED=0
+
+gfn_app() {
+    local a
+    for a in /Applications/GeForceNOW.app /Applications/GeForce\ NOW.app \
+             "$HOME"/Applications/GeForceNOW.app "$HOME"/Applications/GeForce\ NOW.app; do
+        [ -d "$a" ] && { printf '%s\n' "$a"; return 0; }
+    done
+    return 1
+}
+chrome_app() { [ -d "/Applications/Google Chrome.app" ] && echo "/Applications/Google Chrome.app"; }
+
+# Connected Bluetooth game controllers, one name per line. A PowerA Switch pad usually calls
+# itself "Pro Controller" (it pretends to be Nintendo's); "Wireless Gamepad" is also seen.
+# JSON (device_connected: [{name: {device_minorType: ...}}]) read with JavaScript for Automation:
+# the text output's indentation changes between macOS versions, and macOS has no python3 by default.
+controllers() {
+    system_profiler -json SPBluetoothDataType 2>/dev/null | osascript -l JavaScript -e '
+        function run() {
+            var raw = $.NSString.alloc.initWithDataEncoding(
+                $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, 4).js;
+            var out = [];
+            try {
+                JSON.parse(raw).SPBluetoothDataType.forEach(function (bt) {
+                    (bt.device_connected || []).forEach(function (d) {
+                        Object.keys(d).forEach(function (name) {
+                            var t = String(d[name].device_minorType || "");
+                            if (/game|joystick|pad/i.test(t) ||
+                                /controller|gamepad|powera|xbox|dualsense/i.test(name)) out.push(name);
+                        });
+                    });
+                });
+            } catch (e) {}
+            return out.join("\n");
+        }' 2>/dev/null
+}
+
+wifi_band() {
+    system_profiler SPAirPortDataType 2>/dev/null | awk '
+        /Current Network Information:/ { cur = 1 }
+        cur && /Channel:/ { if ($0 ~ /2GHz|2\.4/) print "2.4"; else if ($0 ~ /6GHz/) print "6";
+                            else if ($0 ~ /5GHz/) print "5"; exit }'
+}
+
+doctor() {
+    WARNED=0
+    say "WoW Couch on GeForce NOW: checks"
+    local v; v=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
+    if [ "${v:-0}" -ge 13 ]; then ok "macOS $(sw_vers -productVersion) (Game Controllers settings available)"
+    else warn "macOS $(sw_vers -productVersion 2>/dev/null): update to 13 Ventura or newer for controller settings"; fi
+
+    if a=$(gfn_app); then ok "GeForce NOW app: $a"
+    else warn "GeForce NOW app not installed: https://www.nvidia.com/en-us/geforce-now/download/"; fi
+    [ "$GFN_MODE" = chrome ] && { chrome_app >/dev/null && ok "Chrome found (mode: chrome)" \
+        || warn "mode is chrome but Google Chrome is not installed"; }
+
+    local pads; pads=$(controllers)
+    if [ -n "$pads" ]; then
+        while IFS= read -r p; do ok "controller connected: $p"; done <<<"$pads"
+    else
+        warn "no controller connected. Hold SYNC on the controller 3 s, then pick it in System Settings > Bluetooth"
+    fi
+
+    case "$(wifi_band)" in
+        2.4) warn "Wi-Fi is on 2.4 GHz: it shares the air with the Bluetooth controller (lag, drops). Use the 5 GHz network." ;;
+        5|6) ok "Wi-Fi on $(wifi_band) GHz" ;;
+        *)   say "  ?     Wi-Fi band unknown (Ethernet, or macOS hid it)" ;;
+    esac
+
+    if pmset -g 2>/dev/null | grep -q 'lowpowermode[[:space:]]*1'; then
+        warn "Low Power Mode is on: the stream can stutter. System Settings > Battery"
+    fi
+    if pmset -g batt 2>/dev/null | grep -q "Battery Power"; then
+        say "  tip   on battery: plug in for long sessions (the stream + Bluetooth drain it)"
+    fi
+    [ "$WARNED" = 0 ] && say "All set." || say "Fix the 'check' lines above, then run: wow-gfn doctor"
+}
+
+open_test() {
+    local page="$HOME_DIR/pad-test.html"
+    [ -f "$page" ] || page="$HERE/pad-test.html"
+    if [ "$GFN_MODE" = chrome ] && chrome_app >/dev/null; then open -a "Google Chrome" "$page"
+    else open "$page"; fi
+}
+
+play() {
+    [ -n "$(controllers)" ] || notify "No controller connected: hold SYNC 3 s (System Settings > Bluetooth)"
+    [ "$(wifi_band)" = 2.4 ] && notify "Wi-Fi is on 2.4 GHz: switch to 5 GHz for a smooth controller"
+    local pid=""
+    if [ "$GFN_MODE" = chrome ]; then
+        local url="https://play.geforcenow.com/"
+        [ -n "$GFN_GAME_ID" ] && url="https://play.geforcenow.com/games?game-id=$GFN_GAME_ID&utm_source=wow-couch&utm_campaign=couch"
+        open -a "Google Chrome" "$url" || open "$url"
+        sleep 5
+        pid=$(pgrep -x "Google Chrome" | head -1)
+    else
+        local app; app=$(gfn_app) || { notify "GeForce NOW app not installed"; open "https://www.nvidia.com/en-us/geforce-now/download/"; return 1; }
+        open -a "$app"
+        sleep 5
+        pid=$(pgrep -f "$app/Contents/MacOS" | head -1)
+    fi
+    # The controller is not "user activity" to macOS: without this the screen dims and the Mac
+    # can sleep in the middle of a long flight path. Ends by itself when GeForce NOW quits.
+    if [ -n "$pid" ]; then
+        nohup caffeinate -dimsu -w "$pid" >/dev/null 2>&1 &
+    else
+        nohup caffeinate -dimsu -t 14400 >/dev/null 2>&1 &     # 4 h fallback
+    fi
+}
+
+setup() {
+    say "Installing WoW Couch for GeForce NOW into $HOME_DIR"
+    mkdir -p "$HOME_DIR" "$CONF_DIR"
+    if [ "$HERE" != "$HOME_DIR" ]; then
+        cp -R "$HERE"/. "$HOME_DIR"/
+    fi
+    chmod +x "$HOME_DIR/wow-gfn" "$HOME_DIR"/*.command 2>/dev/null
+    xattr -dr com.apple.quarantine "$HOME_DIR" 2>/dev/null
+
+    if [ ! -f "$CONF" ]; then
+        local mode=app id=""
+        say ""
+        say "Play in the GeForce NOW app (recommended) or in Chrome?"
+        say "  The app is smoother. Chrome is the backup if the app ignores the controller."
+        printf "  [a]pp / [c]hrome (Enter = app): "; read -r ans
+        case "$ans" in c*|C*) mode=chrome ;; esac
+        say "Optional: WoW's game-id from play.geforcenow.com (open WoW Forever there, copy the"
+        printf "  game-id=... part of the address; Enter = skip): "; read -r id
+        id=$(printf '%s' "$id" | tr -cd 'A-Za-z0-9-')
+        printf 'GFN_MODE=%s\nGFN_GAME_ID=%s\n' "$mode" "$id" > "$CONF"
+        GFN_MODE=$mode; GFN_GAME_ID=$id
+    fi
+
+    # A Dock-able app with no Terminal window
+    local app="$HOME/Applications/WoW Couch.app"
+    rm -rf "$app"
+    osacompile -o "$app" -e "do shell script quoted form of \"$HOME_DIR/wow-gfn\" & \" play >/dev/null 2>&1 &\"" \
+        && say "Made $app: drag it to the Dock. It starts GeForce NOW and keeps the Mac awake."
+    say ""
+    doctor
+    say ""
+    say "Next: read GUIDE.md (pairing, back buttons, first time in game). Controller test: wow-gfn test"
+    say "Terminal command (optional): add to ~/.zshrc ->  export PATH=\"\$HOME/Applications/wow-couch-gfn:\$PATH\""
+}
+
+case "${1:-play}" in
+    play)   play ;;
+    setup)  setup ;;
+    doctor) doctor ;;
+    test)   open_test ;;
+    *) sed -n '2,7p' "$0"; exit 2 ;;
+esac

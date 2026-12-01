@@ -6,3 +6,4 @@ config.json
 screencast-token
 *.status
 WoWCombatLog*.txt
+dist/

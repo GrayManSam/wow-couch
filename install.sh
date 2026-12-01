@@ -2,6 +2,24 @@
 # Installs wow-couch for the current user: scripts, profiles, addons, GNOME extension, services.
 set -euo pipefail
 cd "$(dirname "$0")"
+
+# --geforce-now: don't install anything here; build the Mac package for playing WoW Forever on
+# GeForce NOW (gfn/: setup + launcher, controller test, guide). Copy the zip to the Mac.
+if [[ "${1:-}" == "--geforce-now" || "${1:-}" == "--gfn" ]]; then
+  OUT="${2:-dist}"
+  mkdir -p "$OUT"
+  python3 - "$OUT/wow-couch-gfn.zip" <<'EOF'
+import sys, zipfile
+from pathlib import Path
+files = sorted(p for p in Path("gfn").iterdir() if p.is_file())
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    for p in files:
+        z.write(p, f"wow-couch-gfn/{p.name}")    # keeps the exec bit for the Mac's unzip
+print(f"{sys.argv[1]}: " + ", ".join(p.name for p in files))
+EOF
+  echo "On the Mac: unzip, right-click Setup.command > Open, then read GUIDE.md."
+  exit 0
+fi
 DEFAULT_WOW="$HOME/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_"
 WOW_DIR="${WOW_DIR:-$DEFAULT_WOW}"
 

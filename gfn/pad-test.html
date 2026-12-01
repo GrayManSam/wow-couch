@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WoW Couch: controller test</title>
+<style>
+  :root { color-scheme: light dark; --on: #2e9e5b; --line: #8884; }
+  body { font: 16px/1.45 -apple-system, system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  .muted { opacity: .7; }
+  #status { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 8px; margin: 1rem 0; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); }
+  tr.on td { background: color-mix(in srgb, var(--on) 30%, transparent); }
+  .sticks { display: flex; gap: 2rem; margin: 1rem 0; }
+  .stick { width: 90px; height: 90px; border: 1px solid var(--line); border-radius: 50%; position: relative; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--on); position: absolute; left: 38px; top: 38px; }
+  button { font: inherit; padding: .4rem .9rem; border-radius: 6px; }
+  #wizard { border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
+  code { font-size: .9em; }
+</style>
+</head>
+<body>
+<h1>Controller test</h1>
+<p class="muted">Connect the controller, then press any button. This page reads it the same way
+GeForce NOW does in a browser. A button lights up while it is held.</p>
+
+<div id="status">No controller yet: press a button (if it is paired, it wakes up).</div>
+
+<div id="wizard">
+  <strong>Back-button and layout check</strong>
+  <p id="step">Press <em>Start check</em>, then do what each step says.</p>
+  <button id="go">Start check</button>
+  <p id="result"></p>
+</div>
+
+<div class="sticks">
+  <div><div class="stick"><div class="dot" id="ls"></div></div><div class="muted">Left stick</div></div>
+  <div><div class="stick"><div class="dot" id="rs"></div></div><div class="muted">Right stick</div></div>
+</div>
+
+<table>
+  <thead><tr><th>Position</th><th>Switch label</th><th>Xbox label (what WoW shows)</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script>
+// Standard Gamepad mapping: buttons by POSITION (index 0 = bottom face button).
+const BUTTONS = [
+  ["Bottom face", "B", "A"], ["Right face", "A", "B"], ["Left face", "Y", "X"], ["Top face", "X", "Y"],
+  ["Left bumper", "L", "LB"], ["Right bumper", "R", "RB"], ["Left trigger", "ZL", "LT"], ["Right trigger", "ZR", "RT"],
+  ["Small left", "−", "View"], ["Small right", "+", "Menu"], ["Left stick click", "L-stick", "LS"],
+  ["Right stick click", "R-stick", "RS"], ["D-pad up", "Up", "Up"], ["D-pad down", "Down", "Down"],
+  ["D-pad left", "Left", "Left"], ["D-pad right", "Right", "Right"], ["Home", "Home", "Xbox"],
+  ["Capture", "Capture", "Share"],
+];
+const rows = document.getElementById("rows");
+BUTTONS.forEach((b, i) => {
+  const tr = document.createElement("tr");
+  tr.id = "b" + i;
+  tr.innerHTML = `<td>${b[0]}</td><td>${b[1]}</td><td>${b[2]}</td>`;
+  rows.appendChild(tr);
+});
+
+let pad = null, prev = [];
+const pressed = () => pad ? pad.buttons.map(b => b.pressed || b.value > 0.5) : [];
+
+// Each step waits for one button press, then lets go.
+const STEPS = [
+  { say: "Press the button <b>labelled B</b> on the controller (bottom of the four).", key: "b" },
+  { say: "Press the <b>left back button</b> (AGL).", key: "agl" },
+  { say: "Press the <b>right back button</b> (AGR).", key: "agr" },
+];
+let step = -1, seen = {};
+document.getElementById("go").onclick = () => { step = 0; seen = {}; showStep(); };
+function showStep() {
+  document.getElementById("result").textContent = "";
+  document.getElementById("step").innerHTML = step < STEPS.length ? STEPS[step].say : "Done.";
+}
+function name(i) { const b = BUTTONS[i]; return b ? `${b[1]} (Switch) = ${b[2]} (Xbox), ${b[0].toLowerCase()}` : `button ${i}`; }
+function finish() {
+  const out = [];
+  if (seen.b === 0) out.push("Layout: by position. The Switch <b>B</b> button acts as Xbox <b>A</b> (bottom). Same spots as an Xbox controller: muscle memory carries over, the letters differ.");
+  else if (seen.b === 1) out.push("Layout: by label. Switch B acts as Xbox B (right). WoW's on-screen icons will match the letters, not the spots.");
+  else out.push("The B button came through as " + name(seen.b) + ": unusual, note it.");
+  for (const k of ["agl", "agr"]) {
+    const v = seen[k];
+    out.push(`${k.toUpperCase()}: ` + (v === undefined ? "nothing came through (not programmed yet: see GUIDE.md)"
+                                                     : "copies " + name(v)));
+  }
+  document.getElementById("result").innerHTML = out.join("<br>");
+}
+
+function loop() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  pad = pads[0] || null;
+  const st = document.getElementById("status");
+  if (pad) {
+    st.innerHTML = `<b>Connected:</b> ${pad.id}<br><span class="muted">mapping: ${pad.mapping || "none (not standard: buttons may be in odd places)"}, ${pad.buttons.length} buttons, ${pad.axes.length} axes</span>`;
+    const now = pressed();
+    now.forEach((p, i) => { const r = document.getElementById("b" + i); if (r) r.className = p ? "on" : ""; });
+    if (step >= 0 && step < STEPS.length) {
+      const down = now.findIndex((p, i) => p && !prev[i]);
+      if (down >= 0) {
+        seen[STEPS[step].key] = down;
+        document.getElementById("result").innerHTML = "Got: " + name(down);
+        step++;
+        setTimeout(() => { if (step < STEPS.length) showStep(); else { showStep(); finish(); } }, 600);
+      }
+    }
+    prev = now;
+    const a = pad.axes;
+    const put = (el, x, y) => { el.style.left = 38 + 38 * (x || 0) + "px"; el.style.top = 38 + 38 * (y || 0) + "px"; };
+    put(document.getElementById("ls"), a[0], a[1]);
+    put(document.getElementById("rs"), a[2], a[3]);
+  }
+  requestAnimationFrame(loop);
+}
+window.addEventListener("gamepadconnected", () => {});
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -108,6 +108,22 @@ to the blocklist of your EasyEffects game presets; `audio wow start|route` put t
 on its path after EasyEffects starts. `pipewire/client-10-quality.conf` raises the resampler
 quality for the 44.1 -> 48 kHz conversion.
 
+### GeForce NOW on a Mac
+
+```sh
+./install.sh --geforce-now        # builds dist/wow-couch-gfn.zip; installs nothing here
+```
+
+For playing on a MacBook through GeForce NOW. WoW runs in NVIDIA's cloud, so CouchUI/CouchWheels
+can't come along: GeForce NOW only offers addons from its own CurseForge list, and keybinds,
+macros and CVars follow the account through Blizzard's server sync. The zip holds `Setup.command`
+(installs `wow-gfn` and a Dock-able **WoW Couch** app that starts GeForce NOW and keeps the Mac
+awake while it streams), `wow-gfn doctor` (controller, Wi-Fi band, power checks), `pad-test.html`
+(controller test incl. back buttons and Switch-vs-Xbox layout), `GUIDE.md` (pairing a PowerA
+Switch controller, back-button programming, GFN settings, a one-click setup macro) and
+`addons.md` (what to tick in GFN's Addons menu). NVIDIA only lists Xbox/PlayStation pads for
+the Mac app; the guide's fallback for a Switch pad is GeForce NOW in Chrome.
+
 ## Use
 
 ```
