@@ -1,55 +1,78 @@
-# wow-couch for Mac + GeForce NOW: WoW Forever with a controller
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GrayManSam/wow-couch/main/docs/assets/banner.png" alt="wow-couch: pixel art of a TV, a couch with a controller, a docked Steam Deck and a MacBook streaming from a cloud" width="760">
+</p>
 
-This README is for playing **World of Warcraft: Forever** on a **MacBook through GeForce NOW**
-with a Bluetooth controller (written for a PowerA Switch controller with back buttons; Xbox and
-PlayStation controllers work too). Using a Linux PC with a TV instead? See
-[README-linux.md](https://github.com/GrayManSam/wow-couch/blob/main/README-linux.md). A Steam
-Deck? See [steamdeck/README.md](https://github.com/GrayManSam/wow-couch/tree/main/steamdeck).
+# wow-couch for Mac + GeForce NOW
+
+**WoW Forever on a MacBook with a Bluetooth controller, streamed from the cloud.**
 
 WoW runs on NVIDIA's computer in the cloud. The Mac only shows the picture and sends the
-controller's buttons, so the Mac needs no WoW install and no addons.
+controller's buttons, so it needs no WoW install and no addons. This package sets up the rest:
 
-**You need:**
+- a **WoW Couch** app for the Dock that starts GeForce NOW and keeps the Mac awake while you
+  play
+- a checkup for the controller, the Wi-Fi band and power
+- a controller test that shows every button and the back buttons
+- this guide to the controller, GeForce NOW and WoW's settings
 
-- a GeForce NOW **Performance or Ultimate** membership. Addons only work on a paid
-  membership, and the free tier also stops after 1 hour.
-- a WoW subscription or Game Time
-- macOS 11.1 or newer
-- 5 GHz Wi-Fi (see section 2)
+It's written for a PowerA Switch controller with back buttons. Xbox and PlayStation
+controllers work too.
+
+> New and not yet tested on the real Mac. To confirm: the PowerA controller works in the
+> GeForce NOW app (Chrome is the fallback), its button layout, and the controller check in
+> `wow-gfn doctor`. Using a Linux PC or a Steam Deck instead? See
+> [README-linux.md](https://github.com/GrayManSam/wow-couch/blob/main/README-linux.md) or
+> [steamdeck/README.md](https://github.com/GrayManSam/wow-couch/tree/main/steamdeck).
+
+## Contents
+
+- [Every day](#every-day)
+- [What you need](#what-you-need)
+- [What's in the package](#whats-in-the-package)
+- [1. Install (once)](#1-install-once)
+- [2. Pair the controller (once)](#2-pair-the-controller-once)
+- [3. Test the controller](#3-test-the-controller)
+- [4. Back buttons](#4-back-buttons)
+- [5. GeForce NOW settings](#5-geforce-now-settings)
+- [6. First time in WoW](#6-first-time-in-wow)
+- [7. What carries over and what doesn't](#7-what-carries-over-and-what-doesnt)
+- [8. If the controller doesn't work](#8-if-the-controller-doesnt-work)
+- [9. Button names](#9-button-names)
+- [Command reference](#command-reference)
+- [Where things are kept](#where-things-are-kept)
+
+## Every day
+
+1. Wake the controller by pressing any button.
+2. Click **WoW Couch** in the Dock. GeForce NOW opens, and the Mac stays awake until you quit
+   it.
+3. Start WoW Forever in GeForce NOW and play.
+
+If something seems wrong, run `~/Applications/wow-couch-gfn/wow-gfn doctor` in Terminal.
+
+## What you need
+
+| | |
+| --- | --- |
+| GeForce NOW | **Performance or Ultimate**. Addons only work on a paid membership, and the free tier stops after 1 hour |
+| WoW | A subscription or Game Time, with Battle.net linked in GeForce NOW |
+| Mac | macOS 11.1 or newer |
+| Network | 5 GHz Wi-Fi (see [section 2](#2-pair-the-controller-once)) |
+| Controller | Bluetooth: PowerA Enhanced (Switch), Xbox, or PlayStation |
 
 ## What's in the package
 
-Someone with the repo builds it with `./install.sh --geforce-now`, which writes
+Someone with the repo builds the package with `./install.sh --geforce-now`, which writes
 `dist/wow-couch-gfn.zip`. Copy the zip to the Mac by AirDrop, USB stick or a cloud drive.
 Nothing in it needs admin rights or Python.
 
 | File | What it does |
-|---|---|
+| --- | --- |
 | `Setup.command` | One-time setup: installs `wow-gfn` into `~/Applications/wow-couch-gfn` and makes the **WoW Couch** app |
-| `wow-gfn` | The helper. `wow-gfn` starts GeForce NOW and keeps the Mac awake while it streams. `setup`, `doctor` (controller, Wi-Fi band, power, app check), `test` (controller test). |
+| `wow-gfn` | The helper (see [Command reference](#command-reference)) |
 | `pad-test.html` | Controller test in the browser: every button, the back buttons, Switch vs Xbox layout |
-| `README.md` | This file |
+| `README.md` | This guide |
 | `addons.md` | Which addons to tick in GeForce NOW's Addons menu |
-
-## Every day
-
-1. Wake the controller (press any button).
-2. Click **WoW Couch** in the Dock. GeForce NOW opens, and the Mac stays awake until you quit it.
-3. Start WoW Forever in GeForce NOW and play.
-
-If something is off, run `~/Applications/wow-couch-gfn/wow-gfn doctor` in Terminal.
-
-Contents:
-
-1. [Install (once)](#1-install-once)
-2. [Pair the controller (once)](#2-pair-the-controller-once)
-3. [Test the controller](#3-test-the-controller)
-4. [Back buttons](#4-back-buttons)
-5. [GeForce NOW settings](#5-geforce-now-settings)
-6. [First time in WoW](#6-first-time-in-wow)
-7. [What carries over and what doesn't](#7-what-carries-over-and-what-doesnt)
-8. [If the controller doesn't work](#8-if-the-controller-doesnt-work)
-9. [Button names](#9-button-names)
 
 ## 1. Install (once)
 
@@ -218,15 +241,29 @@ WoW shows Xbox button names. On this controller, by position:
 If the test in section 3 says **by label**, the letters match instead and the positions
 differ.
 
-## 10. Commands
+## Command reference
 
-```
-wow-gfn            start GeForce NOW (app or Chrome) and keep the Mac awake while it streams
-wow-gfn setup      install / redo the setup (app or Chrome, optional WoW game-id)
-wow-gfn doctor     what is ready and what isn't: controller, Wi-Fi band, power, GeForce NOW
-wow-gfn test       controller test page
-```
+| Command | What it does |
+| --- | --- |
+| `wow-gfn` | Start GeForce NOW (the app or Chrome) and keep the Mac awake while it streams. The **WoW Couch** app runs this |
+| `wow-gfn setup` | Install or redo the setup: app or Chrome, optional WoW game-id |
+| `wow-gfn doctor` | What's ready and what isn't: controller, Wi-Fi band, power, GeForce NOW app |
+| `wow-gfn test` | Open the controller test page |
 
-They live in `~/Applications/wow-couch-gfn/`. Settings are in
-`~/.config/wow-couch-gfn/config`. To remove everything, delete those two folders and
-`~/Applications/WoW Couch.app`.
+The commands live in `~/Applications/wow-couch-gfn/`. Type the full path in Terminal, or add
+that folder to your PATH.
+
+## Where things are kept
+
+| What | Where |
+| --- | --- |
+| The helper, the test page and this guide | `~/Applications/wow-couch-gfn/` |
+| Settings (app or Chrome, game-id) | `~/.config/wow-couch-gfn/config` |
+| The Dock app | `~/Applications/WoW Couch.app` |
+| Keybinds, macros, game settings | Blizzard's servers (the setup macro in section 6 turns the sync on) |
+| Addons and their settings | Your GeForce NOW account |
+
+To remove everything, delete the two folders and `WoW Couch.app`. Nothing else on the Mac is
+changed.
+
+MIT licensed. Not affiliated with Blizzard, NVIDIA, Nintendo or PowerA.
