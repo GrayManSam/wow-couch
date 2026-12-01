@@ -20,6 +20,58 @@ EOF
   echo "On the Mac: unzip, right-click Setup.command > Open, then read GUIDE.md."
   exit 0
 fi
+# --steam-deck: install on a Steam Deck (SteamOS). Everything lands in $HOME (the read-only
+# system is never touched, survives SteamOS updates, no sudo): couch (docked/handheld switch)
+# + its service, deck-wow (Steam launch option), the WoW profiles, the addons into the WoW
+# folder of the Battle.net non-Steam game, and the Steam Input layout. The GNOME/PipeWire
+# pieces (pad, audio, headset, music EQ) are skipped: Steam drives the desktop and the sound.
+# Also works on another PC to try Deck mode (`couch platform steamdeck` is set then).
+if [[ "${1:-}" == "--steam-deck" || "${1:-}" == "--deck" ]]; then
+  SUB="drive_c/Program Files (x86)/World of Warcraft/_forever_"
+  if [[ -z "${WOW_DIR:-}" ]]; then                      # newest non-Steam prefix with WoW in it
+    WOW_DIR=$(ls -dt "$HOME"/.local/share/Steam/steamapps/compatdata/*/pfx/"$SUB" 2>/dev/null | head -1)
+  fi
+  install -Dm755 bin/couch "$HOME/.local/bin/couch"
+  install -Dm755 bin/deck-wow "$HOME/.local/bin/deck-wow"
+  mkdir -p "$HOME/.config/gameprofile"
+  for f in profiles/*.cvars; do
+    cp -n "$f" "$HOME/.config/gameprofile/" || true
+  done
+  grep -qsE 'Jupiter|Galileo' /sys/class/dmi/id/product_name \
+    || echo steamdeck > "$HOME/.config/gameprofile/platform"
+  if [[ -n "${WOW_DIR:-}" && -d "$WOW_DIR/Interface/AddOns" ]]; then
+    cp -r addons/CouchUI addons/CouchWheels "$WOW_DIR/Interface/AddOns/"
+    printf '%s\n' "$WOW_DIR" > "$HOME/.config/gameprofile/wow-dir"
+    echo "CouchUI + CouchWheels -> $WOW_DIR/Interface/AddOns"
+  else
+    echo "WoW not found in a Steam prefix yet. Install it first (steamdeck/GUIDE.md, step 1),"
+    echo "  log in once, then run this again (or WOW_DIR=/path/to/_forever_ $0 --steam-deck)."
+  fi
+  # Steam Input layout: offered as a template for every game (Controller settings > Browse
+  # Configs > Templates). Steam reads the folder at start: restart Steam / reboot once.
+  TPL="$HOME/.local/share/Steam/controller_base/templates"
+  if [[ -d "$HOME/.local/share/Steam" ]]; then
+    mkdir -p "$TPL"
+    cp steamdeck/controller_neptune_wow_couch.vdf "$TPL/"
+    echo "Steam Input template 'WoW Couch (Deck)' -> $TPL (restart Steam to see it)"
+  fi
+  mkdir -p "$HOME/.config/systemd/user"
+  cp systemd/couchmode-deck.service "$HOME/.config/systemd/user/"
+  if [[ -n "${WOW_DIR:-}" && "$WOW_DIR" != *"/compatdata/"* ]]; then
+    mkdir -p "$HOME/.config/systemd/user/couchmode-deck.service.d"
+    printf '[Service]\nEnvironment="WOW_DIR=%s"\n' "$WOW_DIR" \
+      > "$HOME/.config/systemd/user/couchmode-deck.service.d/wow-dir.conf"
+  fi
+  systemctl --user daemon-reload
+  systemctl --user enable --now couchmode-deck.service
+  "$HOME/.local/bin/couch" || true
+  echo
+  echo "Steam: Battle.net > Properties > Launch Options:"
+  echo "  ~/.local/bin/deck-wow %command% --exec=\"launch WoWF\""
+  echo "Then: Compatibility = GE-Proton or Proton Experimental, Controller layout = 'WoW Couch (Deck)'."
+  echo "Addons to install in WoW: Easy Controller (+ Questie etc.). Full steps: steamdeck/GUIDE.md"
+  exit 0
+fi
 DEFAULT_WOW="$HOME/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_"
 WOW_DIR="${WOW_DIR:-$DEFAULT_WOW}"
 

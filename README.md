@@ -124,6 +124,23 @@ Switch controller, back-button programming, GFN settings, a one-click setup macr
 `addons.md` (what to tick in GFN's Addons menu). NVIDIA only lists Xbox/PlayStation pads for
 the Mac app; the guide's fallback for a Switch pad is GeForce NOW in Chrome.
 
+### Steam Deck (SteamOS)
+
+```sh
+./install.sh --steam-deck         # on the Deck, Desktop Mode; everything in /home/deck, no sudo
+```
+
+The Deck works like the laptop. Docked to a TV, WoW starts with TV graphics. In the hand it
+gets the Deck-screen profile (`wow-handheld.cvars`: 66% render + FSR, 45 FPS cap). The
+`couchmode-deck` service follows the dock. If you dock or undock while WoW is running, CouchUI
+switches render scale and FPS cap on the spot. Controls are always the controller UI, with
+the Deck's own controls or a paired Xbox pad (both through Steam Input). The Steam Input
+template **WoW Couch (Deck)** binds the back buttons to LT / RT / LT+RT / right click and the
+trackpads to the mouse. Steam starts WoW with the launch option
+`~/.local/bin/deck-wow %command% --exec="launch WoWF"`. The Deck is detected from its hardware
+(Jupiter / Galileo); `couch platform steamdeck` or `couch --steam-deck` forces it. Setup:
+[steamdeck/GUIDE.md](steamdeck/GUIDE.md).
+
 ## Use
 
 ```

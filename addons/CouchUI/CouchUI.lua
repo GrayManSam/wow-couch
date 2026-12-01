@@ -2303,6 +2303,52 @@ local function settleInput(name)
     if want ~= name then switchTo(want) end
 end
 
+-- ---- Steam Deck: dock / undock while WoW runs (2.25) --------------------------------
+-- The `couch` tool sets renderScale/maxFPS at launch; when the Deck is docked or undocked
+-- mid-session gamescope hands WoW a new screen size, and this re-applies the matching
+-- graphics: the Deck's own 1280x800 panel = handheld (66% render + FSR, 45 FPS cap, numbers
+-- from SteamDeckHQ's WoW Forever tests), anything else after having seen the panel = docked
+-- (~1600 px wide render upscaled, 60 FPS). Acts only on a size change to or from 1280x800, so
+-- a PC never triggers it. /couch deck off|on.
+local DECK_W, DECK_H = 1280, 800
+local function deckGraphics(w, h)
+    if w == DECK_W and h == DECK_H then
+        return "handheld", "0.667", "45", "0"
+    end
+    return "docked", string.format("%.3g", math.min(1, 1600 / w)), "60", "1"
+end
+
+local function watchDeckScreen()
+    local lastW, lastH = GetPhysicalScreenSize()
+    local fr = CreateFrame("Frame")
+    fr:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    fr:RegisterEvent("PLAYER_REGEN_ENABLED")
+    local pending
+    local function apply()
+        if CouchUIDB.deckOff then return end
+        if InCombatLockdown() then pending = true; return end
+        pending = nil
+        local w, h = GetPhysicalScreenSize()
+        if w == lastW and h == lastH then return end
+        local was = lastW == DECK_W and lastH == DECK_H
+        local now = w == DECK_W and h == DECK_H
+        lastW, lastH = w, h
+        if not (was or now) then return end
+        local kind, rs, fps, vsync = deckGraphics(w, h)
+        SetCVar("renderScale", rs)
+        SetCVar("maxFPS", fps)
+        SetCVar("vsync", vsync)
+        say(string.format("Steam Deck %s (%dx%d): render scale %s, %s FPS cap", kind, w, h, rs, fps))
+    end
+    fr:SetScript("OnEvent", function(_, ev)
+        if ev == "PLAYER_REGEN_ENABLED" then
+            if pending then C_Timer.After(1, apply) end
+            return
+        end
+        C_Timer.After(2, apply)               -- gamescope may resize twice in a row
+    end)
+end
+
 local function watchController()
     local fr = CreateFrame("Frame")
     fr:RegisterEvent("GAME_PAD_CONNECTED")
@@ -2475,6 +2521,7 @@ f:SetScript("OnEvent", function()
     end)
     local last = CouchUIDB.lastProfile
     pcall(watchController)
+    pcall(watchDeckScreen)
     if isHunter() then pcall(watchTalents); C_Timer.After(8, function() pcall(talentOffer, false) end) end
     C_Timer.After(3, function()
         applyAll(last == profileName())
@@ -2600,6 +2647,11 @@ SlashCmdList.COUCHUI = function(input)
             recruitUpdate()
             recruitStats()
         end
+    elseif cmd == "deck" then
+        if arg == "off" then CouchUIDB.deckOff = true elseif arg == "on" then CouchUIDB.deckOff = nil end
+        local w, h = GetPhysicalScreenSize()
+        say("Steam Deck dock switch " .. (CouchUIDB.deckOff and "off" or "on") .. " (screen "
+            .. w .. "x" .. h .. (w == DECK_W and h == DECK_H and ", Deck panel" or "") .. ")")
     elseif cmd == "social" then
         if arg == "off" then removeSocial()
         elseif not ecSocial() then say("Social wheel needs Easy Controller (couch mode)")
@@ -2612,6 +2664,6 @@ SlashCmdList.COUCHUI = function(input)
     else
         say("profile: " .. name .. " | font " .. p.font .. " | scale " .. tostring(p.scale or "default"))
         say("/couch help = controller map (buttons, wheels, macros, music + voice shortcuts)")
-        say("/couch font 18 | /couch scale 0.9 | /couch scale off | /couch layout | /couch arrange [undo] | /couch macros [undo] | /couch binds [undo] | /couch mode [controller|desk|auto] | /couch talents [off|on] | /couch desk [reset] | /couch social [off|rebind] | /couch emotes [off|rebind] | /couch recruit [plates|reset] | /couch sort [on|off|now] | /couch questitem [place] | /couch rumble on|off | /couch lights on|off")
+        say("/couch font 18 | /couch scale 0.9 | /couch scale off | /couch layout | /couch arrange [undo] | /couch macros [undo] | /couch binds [undo] | /couch mode [controller|desk|auto] | /couch talents [off|on] | /couch desk [reset] | /couch social [off|rebind] | /couch emotes [off|rebind] | /couch recruit [plates|reset] | /couch sort [on|off|now] | /couch questitem [place] | /couch rumble on|off | /couch lights on|off | /couch deck on|off")
     end
 end

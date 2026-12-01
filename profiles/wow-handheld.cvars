@@ -1,0 +1,15 @@
+# WoW CVars applied before launch on a Steam Deck in the hand (name value)
+# SteamDeckHQ's WoW Forever settings (2026-11-10): 66% render scale + FSR, vsync off, quality 5
+# = 75-105 FPS open world; capped at 45 for battery. Battery saver: renderScale 0.33,
+# graphicsQuality 1, maxFPS 30 (+ 6-7 W TDP in the Steam menu).
+renderScale 0.667
+ResampleQuality 3
+vsync 0
+maxFPS 45
+graphicsQuality 5
+GxMaximize 1
+Sound_EnableAllSound 1
+Sound_OutputDriverIndex 0
+Sound_OutputDriverName System Default
+Sound_EnableSoundWhenGameIsInBG 1
+# Controls: always the gamepad UI on the Deck (see INPUT_CVARS in couch)

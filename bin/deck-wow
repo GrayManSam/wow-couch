@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# deck-wow - Steam launch option for WoW on a Steam Deck (SteamOS, Game Mode or Desktop Mode).
+#
+# Battle.net is a non-Steam game in Steam; its Properties > Launch Options:
+#   ~/.local/bin/deck-wow %command% --exec="launch WoWF"
+# (drop --exec=... to open Battle.net itself). Before Proton starts, `couch wow-prep` writes
+# the docked / handheld graphics and the controller UI addons into WoW's Config.wtf +
+# AddOns.txt; Steam sets STEAM_COMPAT_DATA_PATH, so couch finds this shortcut's WoW folder.
+# The prep is time-limited and never blocks the game. Log: ~/.cache/couch/deck-wow.log
+COUCH="$HOME/.local/bin/couch"
+LOG="$HOME/.cache/couch/deck-wow.log"
+mkdir -p "${LOG%/*}"
+[[ -f "$LOG" && $(stat -c %s "$LOG") -gt 262144 ]] && mv -f "$LOG" "$LOG.1"
+{
+  echo "$(date '+%F %T') launch ($(cat /sys/class/dmi/id/product_name 2>/dev/null || echo '?'))"
+  [[ -x "$COUCH" ]] && timeout 20 "$COUCH" wow-prep
+} >>"$LOG" 2>&1 || echo "$(date '+%F %T') wow-prep failed (game starts anyway)" >>"$LOG"
+(( $# )) || { echo "usage: deck-wow %command%   (Steam launch option)" >&2; exit 2; }
+exec "$@"

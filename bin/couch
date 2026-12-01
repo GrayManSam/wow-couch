@@ -13,9 +13,19 @@
                    TV sound preset for everything in couch mode (auto = Night 23-07)
   couch underscan [on|off|auto]
                    shrink the picture to fit a TV that crops its edges (per TV)
-  couch daemon     background service (systemd: couchmode.service)
+  couch platform [auto|steamdeck|pc]
+                   Steam Deck mode (auto = detected from the hardware)
+  couch daemon     background service (systemd: couchmode.service; couchmode-deck.service)
   --dry-run        with display / wow-display: check layouts with
                    `gdctl set --verify`, change and save nothing
+  --steam-deck     treat this machine as a Steam Deck for this command
+
+Steam Deck (SteamOS Game Mode): docked to a TV/monitor = couch profile (TV graphics), handheld
+= handheld profile (Deck screen graphics, battery-friendly FPS cap). Controls are always the
+controller UI (the Deck's own controls or a paired Xbox pad, both arrive through Steam Input).
+gamescope owns the screens and SteamOS moves the sound to the dock's HDMI by itself, so the
+display/sound parts below are skipped there. WoW is started by Steam with the launch option
+`~/.local/bin/deck-wow %command%` (runs `couch wow-prep` first). See steamdeck/GUIDE.md.
 
 Screens (TV plugged in): TV only (laptop panel off) while the lid is closed, a WoW session
 runs, or `couch on` is set; with the lid open the laptop + TV layout comes back.
@@ -41,7 +51,33 @@ CONF = Path.home() / ".config/gameprofile"
 OVERRIDE = CONF / "override"            # auto | couch | desk
 CURRENT = CONF / "current"              # what is applied right now
 SAVED_SINK = CONF / "desk-audio-sink"
-WOW = Path(os.environ.get("WOW_DIR") or Path.home() / "Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_")
+WOW_SUBDIR = "drive_c/Program Files (x86)/World of Warcraft/_forever_"
+DEFAULT_WOW = Path.home() / "Games/battlenet" / WOW_SUBDIR
+STEAM_COMPAT = Path.home() / ".local/share/Steam/steamapps/compatdata"   # non-Steam game prefixes
+WOW_DIR_FILE = CONF / "wow-dir"         # remembered game folder (install.sh --steam-deck)
+
+
+def find_wow():
+    """WOW_DIR, else the prefix Steam launched us in (deck-wow runs inside the launch, where
+    Steam sets STEAM_COMPAT_DATA_PATH), else the remembered / default folder, else the first
+    Proton prefix of a non-Steam game that has WoW in it."""
+    if os.environ.get("WOW_DIR"):
+        return Path(os.environ["WOW_DIR"])
+    found = []
+    if os.environ.get("STEAM_COMPAT_DATA_PATH"):
+        found.append(Path(os.environ["STEAM_COMPAT_DATA_PATH"]) / "pfx" / WOW_SUBDIR)
+    try:
+        found.append(Path(WOW_DIR_FILE.read_text().strip()))
+    except OSError:
+        pass
+    found.append(DEFAULT_WOW)
+    found += sorted(STEAM_COMPAT.glob(f"*/pfx/{WOW_SUBDIR}"),
+                    key=lambda d: d.stat().st_mtime if d.exists() else 0, reverse=True)
+    return next((d for d in found if (d / "WTF").is_dir() or (d / "Interface").is_dir()),
+                DEFAULT_WOW)
+
+
+WOW = find_wow()
 PAD = Path.home() / ".local/bin/pad"
 LAPTOP_MODE = ("eDP-1", "2560x1600", 1.3333333730697632)
 
@@ -96,7 +132,38 @@ def input_mode():
     o = read(INPUT_OVERRIDE, "auto")
     if o in ("controller", "desk"):
         return o
+    if deck_model():                      # the Deck is a controller itself (Steam Input)
+        return "controller"
     return "controller" if controller_connected() else "desk"
+
+
+# ---- Steam Deck ---------------------------------------------------------------------
+# SteamOS Game Mode: gamescope owns the screens (it moves the picture to the dock's display by
+# itself) and WirePlumber moves the sound to the dock's HDMI, so on a Deck `couch` only picks
+# the WoW profile: couch = docked to a TV / monitor, handheld = the Deck's own 1280x800 screen.
+DECK_MODELS = {"Jupiter": "Steam Deck LCD", "Galileo": "Steam Deck OLED"}   # DMI product_name
+PLATFORM_FILE = CONF / "platform"          # auto | steamdeck | pc
+FORCE_DECK = False                         # --steam-deck
+DECK_DOCK_RENDER_W = 1600                  # docked: render ~900p and FSR-upscale (Van Gogh APU)
+DECK_DOCK_FPS = 60
+
+
+def deck_model():
+    """'Steam Deck LCD' / 'Steam Deck OLED' (or 'Steam Deck' when forced), None elsewhere.
+    Forced with --steam-deck, COUCH_PLATFORM=steamdeck|pc or `couch platform`."""
+    product = read(Path("/sys/class/dmi/id/product_name"))
+    o = os.environ.get("COUCH_PLATFORM") or read(PLATFORM_FILE, "auto")
+    if FORCE_DECK or o == "steamdeck":
+        return DECK_MODELS.get(product, "Steam Deck")
+    if o == "pc":
+        return None
+    return DECK_MODELS.get(product)
+
+
+def deck_dock_screen():
+    """The display the Deck is docked to: a TV first, else any external screen."""
+    ext = external_screens()
+    return next((s for s in ext if s[3]), ext[0] if ext else None)
 
 
 DEFAULT_CVARS = {
@@ -107,6 +174,13 @@ DEFAULT_CVARS = {
               # sound on, System Default (= TV sink), keep playing without window focus
               "Sound_EnableAllSound": "1", "Sound_OutputDriverIndex": "0",
               "Sound_OutputDriverName": "System Default", "Sound_EnableSoundWhenGameIsInBG": "1"},
+    # Steam Deck in the hand (1280x800): SteamDeckHQ's WoW Forever settings (2026-11-10) -
+    # 66% render + FSR, vsync off, quality 5 (75-105 FPS open world) - capped at 45 FPS for
+    # battery; Steam's per-game TDP limit stays off. CouchUI re-applies this live on undock.
+    "handheld": {"renderScale": "0.667", "ResampleQuality": "3", "vsync": "0", "maxFPS": "45",
+                 "graphicsQuality": "5", "GxMaximize": "1",
+                 "Sound_EnableAllSound": "1", "Sound_OutputDriverIndex": "0",
+                 "Sound_OutputDriverName": "System Default", "Sound_EnableSoundWhenGameIsInBG": "1"},
     # Desk: the settings tuned on 2026-11-09 for the laptop panel / monitor.
     "desk": {"renderScale": "0.75333333015442", "ResampleQuality": "3", "vsync": "0",
              "maxFPS": "60", "GxMaximize": "1",
@@ -679,6 +753,9 @@ def pid_alive(pid):
 def wow_display(action, owner_pid=None):
     """`couch wow-display start|stop`: TV-only while WoW runs, previous layout after.
     Idempotent; always exit 0 (problems are printed, never fatal for the launcher)."""
+    if deck_model():
+        print("wow-display: Steam Deck, gamescope owns the screens")
+        return 0
     if action == "start":
         tv = tv_screen()
         if not tv:
@@ -964,6 +1041,11 @@ def desk_audio():
 # ---- profiles -----------------------------------------------------------------------
 def wanted_profile():
     o = read(OVERRIDE, "auto")
+    if deck_model():                      # Deck: docked = couch, else handheld (desk = handheld)
+        if o in ("couch", "desk"):
+            return {"couch": "couch", "desk": "handheld"}[o], None
+        scr = deck_dock_screen()
+        return ("couch" if scr else "handheld"), scr
     if o in ("couch", "desk"):
         return o, None
     tv = next((s for s in external_screens() if s[3]), None)
@@ -972,6 +1054,14 @@ def wanted_profile():
 
 def apply(profile, tv, announce=True):
     prev = read(CURRENT, "desk")
+    if deck_model():
+        # gamescope + SteamOS already moved the picture and the sound; the profile only
+        # decides WoW's graphics at the next launch (and CouchUI follows the screen live).
+        write(CURRENT, profile)
+        if announce and prev != profile:
+            notify("Docked: TV graphics for WoW" + (f" ({tv[1] or tv[0]})" if tv else "")
+                   if profile == "couch" else "Handheld: Deck screen graphics for WoW")
+        return
     if profile == "couch":
         if tv is None:
             tv = next((s for s in external_screens() if s[3]), None)
@@ -1008,14 +1098,27 @@ def apply(profile, tv, announce=True):
 def daemon():
     last = None
     sound_check = music_check = 0.0
-    screens = DisplayWatch()
+    deck = deck_model()
+    screens = None if deck else DisplayWatch()    # Deck: gamescope owns the screens
+    if deck:
+        print(f"{deck}: docked = couch profile, handheld = handheld profile", flush=True)
     while True:
         try:
-            screens.tick()
+            if screens:
+                screens.tick()
         except Exception as e:            # never let a display hiccup stop the profile service
             print(f"display: {e!r}", flush=True)
         profile, tv = wanted_profile()
         key = (profile, tv[0] if tv else None)
+        if deck:
+            if key != last:
+                time.sleep(2)             # let the dock's display settle (hotplug blips)
+                profile, tv = wanted_profile()
+                apply(profile, tv, announce=last is not None)
+                print(f"profile: {profile}" + (f" ({tv[1] or tv[0]})" if tv else ""), flush=True)
+                last = (profile, tv[0] if tv else None)
+            time.sleep(2)
+            continue
         if key != last:
             time.sleep(2)                 # let mutter finish its own hotplug reconfigure
             # At service start re-apply too (idempotent, quiet): after a reboot `current`
@@ -1173,6 +1276,24 @@ def wow_display_auto(cvars):
     (render ~1080p and FSR-upscale - the 860M can't render native 4K; FPS = refresh)."""
     if "auto" not in (cvars.get("renderScale"), cvars.get("maxFPS")):
         return cvars
+    if deck_model():
+        # Docked: WoW gets the TV's resolution from gamescope (Steam > game properties >
+        # Game Resolution = Native, see steamdeck/GUIDE.md); the APU renders ~900p of it and
+        # FSR upscales. CouchUI re-applies this live when the Deck is docked / undocked.
+        scr = deck_dock_screen()
+        native = None
+        if scr:
+            try:
+                native = edid_caps(next(Path("/sys/class/drm").glob(
+                    f"card*-{scr[0]}/edid")).read_bytes())["native"]
+            except (OSError, StopIteration):
+                pass
+        w = native[0] if native else 1920
+        if cvars.get("renderScale") == "auto":
+            cvars["renderScale"] = f"{min(1.0, DECK_DOCK_RENDER_W / w):.3g}"
+        if cvars.get("maxFPS") == "auto":
+            cvars["maxFPS"] = str(DECK_DOCK_FPS)
+        return cvars
     tv = tv_screen()
     p = None
     if tv:
@@ -1186,7 +1307,29 @@ def wow_display_auto(cvars):
     return cvars
 
 
+def show_deck(deck):
+    o = read(OVERRIDE, "auto")
+    profile, scr = wanted_profile()
+    print(f"🎮 {deck}: profile {profile}  (mode: {o}; applied: {read(CURRENT, '-')})")
+    print("   docked to " + (f"{scr[0]}: {scr[1] or 'unknown'} {scr[2]} cm" if scr else "nothing")
+          + "  (gamescope moves the picture, SteamOS the sound)")
+    pad = controller_connected()
+    print(f"   WoW controls: {input_mode()}  (input: {read(INPUT_OVERRIDE, 'auto')}; "
+          f"Xbox pad: {pad or 'none, the Deck controls'})")
+    print(f"   WoW folder: {WOW}" + ("" if (WOW / "WTF").is_dir() else "  (not found: set WOW_DIR"
+                                     f" or write the path to {WOW_DIR_FILE})"))
+    cv = wow_display_auto(load_cvars(profile))
+    print("   next launch: " + ", ".join(f"{k} {cv[k]}" for k in
+                                         ("renderScale", "maxFPS", "graphicsQuality") if k in cv))
+    svc = run("systemctl", "--user", "is-active", "couchmode-deck").stdout.strip()
+    if svc != "active":
+        print(f"   service not running ({svc}): systemctl --user enable --now couchmode-deck")
+
+
 def show():
+    deck = deck_model()
+    if deck:
+        return show_deck(deck)
     o = read(OVERRIDE, "auto")
     print(f"🛋  profile: {read(CURRENT, 'desk')}  (mode: {o})")
     pad = controller_connected()
@@ -1212,11 +1355,14 @@ def show():
 
 
 def main():
-    global DRY
+    global DRY, FORCE_DECK
     args = sys.argv[1:]
     if "--dry-run" in args:
         DRY = True
         args.remove("--dry-run")
+    if "--steam-deck" in args:
+        FORCE_DECK = True
+        args.remove("--steam-deck")
     arg = args[0] if args else "status"
     if arg == "daemon":
         daemon()
@@ -1266,6 +1412,10 @@ def main():
                     couch_sound(force=True)
         print(f"couch sound: {read(COUCH_SOUND, 'auto')} -> {couch_preset() or 'no EQ'}; "
               f"EasyEffects {'running, preset ' + ee_preset() if ee_running() else 'off'}")
+    elif arg == "platform":               # couch platform [auto|steamdeck|pc]
+        if len(args) > 1 and args[1] in ("auto", "steamdeck", "pc"):
+            write(PLATFORM_FILE, args[1])
+        print(f"platform: {read(PLATFORM_FILE, 'auto')} -> {deck_model() or 'PC (laptop)'}")
     elif arg == "status":
         show()
     else:

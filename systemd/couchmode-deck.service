@@ -1,0 +1,10 @@
+[Unit]
+Description=Couch mode on the Steam Deck: docked to a TV = couch profile, else handheld (couch)
+
+[Service]
+ExecStart=%h/.local/bin/couch daemon
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
