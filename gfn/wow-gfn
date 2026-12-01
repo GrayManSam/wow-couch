@@ -162,7 +162,7 @@ setup() {
     say ""
     doctor
     say ""
-    say "Next: read GUIDE.md (pairing, back buttons, first time in game). Controller test: wow-gfn test"
+    say "Next: read README.md (pairing, back buttons, first time in game). Controller test: wow-gfn test"
     say "Terminal command (optional): add to ~/.zshrc ->  export PATH=\"\$HOME/Applications/wow-couch-gfn:\$PATH\""
 }
 

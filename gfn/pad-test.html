@@ -86,7 +86,7 @@ function finish() {
   else out.push("The B button came through as " + name(seen.b) + ": unusual, note it.");
   for (const k of ["agl", "agr"]) {
     const v = seen[k];
-    out.push(`${k.toUpperCase()}: ` + (v === undefined ? "nothing came through (not programmed yet: see GUIDE.md)"
+    out.push(`${k.toUpperCase()}: ` + (v === undefined ? "nothing came through (not programmed yet: see README.md)"
                                                      : "copies " + name(v)));
   }
   document.getElementById("result").innerHTML = out.join("<br>");

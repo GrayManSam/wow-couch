@@ -2185,9 +2185,16 @@ local function controllerConnected()
     return ok and type(ids) == "table" and #ids > 0
 end
 
+-- Steam Deck (2.25): the CouchDeck marker addon is on (couch wow-prep enables it there).
+-- Steam Input always shows WoW a pad, so "a controller is connected" says nothing: the
+-- launch picks the UI from the real hardware (docked + keyboard + mouse, no Xbox pad = Desk)
+-- and in game the UI follows the input you actually use (watchDeckInput).
+local function onDeck() return isLoaded("CouchDeck") end
+
 local function wantedProfile()
     local o = CouchUIDB.inputOverride
     if o == "Couch" or o == "Desk" then return o end
+    if onDeck() then return profileName() end
     return controllerConnected() and "Couch" or "Desk"
 end
 
@@ -2346,6 +2353,34 @@ local function watchDeckScreen()
             return
         end
         C_Timer.After(2, apply)               -- gamescope may resize twice in a row
+    end)
+end
+
+-- Deck: typing on a real keyboard (not into a chat / edit box, where Steam's on-screen
+-- keyboard types too) offers keyboard + mouse mode; using the pad (the Deck's controls or an
+-- Xbox pad) offers controller mode. The trackpads move the mouse but never count. Each
+-- direction is offered once per session; "No" keeps the current mode until the next launch.
+local function watchDeckInput()
+    if not onDeck() then return end
+    CouchUIDB.inputOverride = nil          -- the launch already chose from the hardware
+    local offered = {}
+    local function offer(name, why)
+        if offered[name] or switching or name == profileName() or CouchUIDB.inputOverride then return end
+        offered[name] = true
+        switchTo(name, why)
+    end
+    local kb = CreateFrame("Frame", "CouchUIDeckKeys", UIParent)
+    kb:EnableKeyboard(true)
+    kb:SetPropagateKeyboardInput(true)     -- only listens: every key still reaches the game
+    kb:SetScript("OnKeyDown", function(_, key)
+        if not key or key:find("PAD") or key:find("SHIFT") or key:find("CTRL") or key:find("ALT")
+            or (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) then return end
+        if profileName() == "Couch" then offer("Desk", "Keyboard in use. ") end
+    end)
+    local gp = CreateFrame("Frame")
+    pcall(gp.RegisterEvent, gp, "GAME_PAD_ACTIVE_CHANGED")
+    gp:SetScript("OnEvent", function(_, _, active)
+        if active and profileName() == "Desk" then offer("Couch", "Controller in use. ") end
     end)
 end
 
@@ -2522,6 +2557,8 @@ f:SetScript("OnEvent", function()
     local last = CouchUIDB.lastProfile
     pcall(watchController)
     pcall(watchDeckScreen)
+    local okDeck, errDeck = pcall(watchDeckInput)
+    if not okDeck then say("Steam Deck input watch: " .. tostring(errDeck)) end
     if isHunter() then pcall(watchTalents); C_Timer.After(8, function() pcall(talentOffer, false) end) end
     C_Timer.After(3, function()
         applyAll(last == profileName())

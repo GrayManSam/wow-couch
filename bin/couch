@@ -25,7 +25,7 @@ Steam Deck (SteamOS Game Mode): docked to a TV/monitor = couch profile (TV graph
 controller UI (the Deck's own controls or a paired Xbox pad, both arrive through Steam Input).
 gamescope owns the screens and SteamOS moves the sound to the dock's HDMI by itself, so the
 display/sound parts below are skipped there. WoW is started by Steam with the launch option
-`~/.local/bin/deck-wow %command%` (runs `couch wow-prep` first). See steamdeck/GUIDE.md.
+`~/.local/bin/deck-wow %command%` (runs `couch wow-prep` first). See steamdeck/README.md.
 
 Screens (TV plugged in): TV only (laptop panel off) while the lid is closed, a WoW session
 runs, or `couch on` is set; with the lid open the laptop + TV layout comes back.
@@ -132,9 +132,43 @@ def input_mode():
     o = read(INPUT_OVERRIDE, "auto")
     if o in ("controller", "desk"):
         return o
-    if deck_model():                      # the Deck is a controller itself (Steam Input)
-        return "controller"
+    if deck_model():
+        # Like the PC, the UI follows what you play with: an Xbox pad = controller; docked
+        # with a real keyboard + mouse and no pad = keyboard + mouse UI; else the Deck's own
+        # controls = controller. In game CouchUI switches live when you start using the other.
+        if controller_connected():
+            return "controller"
+        return "desk" if deck_dock_screen() and all(keyboard_mouse()) else "controller"
     return "controller" if controller_connected() else "desk"
+
+
+def _bits(path):
+    """A /sys input capability bitmap (hex words, most significant first) as one int."""
+    words = read(path, "0").split()
+    return int("".join(w.rjust(16, "0") for w in words), 16) if words else 0
+
+
+def keyboard_mouse():
+    """(keyboard name, mouse name) of REAL devices (USB / Bluetooth), or None each. Skips the
+    Deck's own controller (Valve 28de: its lizard-mode keyboard/mouse), Steam Input's virtual
+    devices, power buttons and touchscreens."""
+    kbd = mouse = None
+    for ev in sorted(Path("/sys/class/input").glob("event*")):
+        dev = ev / "device"
+        try:
+            where = str(dev.resolve())
+            vendor = (dev / "id/vendor").read_text().strip().lower()
+        except OSError:
+            continue
+        if ("/devices/virtual/" in where and "/uhid/" not in where) or vendor in ("28de", "0000"):
+            continue
+        name = read(dev / "name")
+        keys, rel = _bits(dev / "capabilities/key"), _bits(dev / "capabilities/rel")
+        if not kbd and all(keys >> k & 1 for k in (16, 30, 44, 57)):     # Q, A, Z, Space
+            kbd = name
+        if not mouse and rel & 0b11 and keys >> 272 & 1:                # REL_X/Y + BTN_LEFT
+            mouse = name
+    return kbd, mouse
 
 
 # ---- Steam Deck ---------------------------------------------------------------------
@@ -1212,6 +1246,9 @@ def wow_prep():
     cfg.write_bytes(text.replace("\n", "\r\n").encode())
     on = COUCH_ADDONS_ON if mode == "controller" else DESK_ADDONS_ON
     off = DESK_ADDONS_ON if mode == "controller" else COUCH_ADDONS_ON
+    # CouchDeck = marker addon: tells CouchUI it runs on a Steam Deck (WoW always sees Steam
+    # Input's pad there, so "a controller is connected" can't pick the UI in game).
+    on, off = (on + ["CouchDeck"], off) if deck_model() else (on, off + ["CouchDeck"])
     installed = {p.name for p in (WOW / "Interface/AddOns").iterdir()} \
         if (WOW / "Interface/AddOns").exists() else set()
     for addons in (WOW / "WTF/Account").glob("*/*/*/AddOns.txt"):
@@ -1232,7 +1269,8 @@ def wow_prep():
         addons.write_text("".join(f"{k}: {v}\n" for k, v in state.items()))
     pad = controller_connected()
     print(f"WoW set up: {profile} graphics, {mode} controls"
-          + (f" ({pad})" if pad and mode == "controller" else ""))
+          + (f" ({pad})" if pad and mode == "controller" else "")
+          + (" (keyboard + mouse on the dock)" if deck_model() and mode == "desk" else ""))
 
 
 def tv_report(tv):
@@ -1278,7 +1316,7 @@ def wow_display_auto(cvars):
         return cvars
     if deck_model():
         # Docked: WoW gets the TV's resolution from gamescope (Steam > game properties >
-        # Game Resolution = Native, see steamdeck/GUIDE.md); the APU renders ~900p of it and
+        # Game Resolution = Native, see steamdeck/README.md); the APU renders ~900p of it and
         # FSR upscales. CouchUI re-applies this live when the Deck is docked / undocked.
         scr = deck_dock_screen()
         native = None
@@ -1314,8 +1352,10 @@ def show_deck(deck):
     print("   docked to " + (f"{scr[0]}: {scr[1] or 'unknown'} {scr[2]} cm" if scr else "nothing")
           + "  (gamescope moves the picture, SteamOS the sound)")
     pad = controller_connected()
+    kbd, mouse = keyboard_mouse()
     print(f"   WoW controls: {input_mode()}  (input: {read(INPUT_OVERRIDE, 'auto')}; "
-          f"Xbox pad: {pad or 'none, the Deck controls'})")
+          f"Xbox pad: {pad or 'none, the Deck controls'}; keyboard: {kbd or 'none'}; "
+          f"mouse: {mouse or 'none'})")
     print(f"   WoW folder: {WOW}" + ("" if (WOW / "WTF").is_dir() else "  (not found: set WOW_DIR"
                                      f" or write the path to {WOW_DIR_FILE})"))
     cv = wow_display_auto(load_cvars(profile))

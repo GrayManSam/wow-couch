@@ -17,7 +17,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
         z.write(p, f"wow-couch-gfn/{p.name}")    # keeps the exec bit for the Mac's unzip
 print(f"{sys.argv[1]}: " + ", ".join(p.name for p in files))
 EOF
-  echo "On the Mac: unzip, right-click Setup.command > Open, then read GUIDE.md."
+  echo "On the Mac: unzip, right-click Setup.command > Open, then read README.md."
   exit 0
 fi
 # --steam-deck: install on a Steam Deck (SteamOS). Everything lands in $HOME (the read-only
@@ -40,11 +40,11 @@ if [[ "${1:-}" == "--steam-deck" || "${1:-}" == "--deck" ]]; then
   grep -qsE 'Jupiter|Galileo' /sys/class/dmi/id/product_name \
     || echo steamdeck > "$HOME/.config/gameprofile/platform"
   if [[ -n "${WOW_DIR:-}" && -d "$WOW_DIR/Interface/AddOns" ]]; then
-    cp -r addons/CouchUI addons/CouchWheels "$WOW_DIR/Interface/AddOns/"
+    cp -r addons/CouchUI addons/CouchWheels addons/CouchDeck "$WOW_DIR/Interface/AddOns/"
     printf '%s\n' "$WOW_DIR" > "$HOME/.config/gameprofile/wow-dir"
-    echo "CouchUI + CouchWheels -> $WOW_DIR/Interface/AddOns"
+    echo "CouchUI + CouchWheels + CouchDeck -> $WOW_DIR/Interface/AddOns"
   else
-    echo "WoW not found in a Steam prefix yet. Install it first (steamdeck/GUIDE.md, step 1),"
+    echo "WoW not found in a Steam prefix yet. Install it first (steamdeck/README.md, step 1),"
     echo "  log in once, then run this again (or WOW_DIR=/path/to/_forever_ $0 --steam-deck)."
   fi
   # Steam Input layout: offered as a template for every game (Controller settings > Browse
@@ -69,7 +69,7 @@ if [[ "${1:-}" == "--steam-deck" || "${1:-}" == "--deck" ]]; then
   echo "Steam: Battle.net > Properties > Launch Options:"
   echo "  ~/.local/bin/deck-wow %command% --exec=\"launch WoWF\""
   echo "Then: Compatibility = GE-Proton or Proton Experimental, Controller layout = 'WoW Couch (Deck)'."
-  echo "Addons to install in WoW: Easy Controller (+ Questie etc.). Full steps: steamdeck/GUIDE.md"
+  echo "Addons to install in WoW: Easy Controller (+ Questie etc.). Full steps: steamdeck/README.md"
   exit 0
 fi
 DEFAULT_WOW="$HOME/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_"
@@ -85,8 +85,8 @@ for f in profiles/*.cvars; do
 done
 
 if [[ -d "$WOW_DIR/Interface/AddOns" ]]; then
-  cp -r addons/CouchUI addons/CouchWheels "$WOW_DIR/Interface/AddOns/"
-  echo "CouchUI + CouchWheels -> $WOW_DIR/Interface/AddOns"
+  cp -r addons/CouchUI addons/CouchWheels addons/CouchDeck "$WOW_DIR/Interface/AddOns/"
+  echo "CouchUI + CouchWheels + CouchDeck -> $WOW_DIR/Interface/AddOns"
 else
   echo "WoW AddOns folder not found at: $WOW_DIR/Interface/AddOns"
   echo "  copy addons/* there yourself, or rerun with WOW_DIR=/path/to/_forever_"

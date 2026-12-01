@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: CouchDeck
+## Notes: Marker for CouchUI: this WoW runs on a Steam Deck (enabled by `couch wow-prep` there, off elsewhere).
+## Author: local
+## Version: 1.0
+CouchDeck.lua
